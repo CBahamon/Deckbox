@@ -131,11 +131,63 @@ let phoneWanted = null
 
 function syncPhone() {
   const m = moments()
-  const want = m.game ? (m.call ? 'juego-discord' : m.music ? 'juego-musica' : 'juego') : m.music ? 'musica' : 'home'
+  // with music: the page with the queue panel, or its "-full" twin when you hid the panel (☰)
+  const full = musicPanel ? '' : '-full'
+  const want = m.game ? (m.call ? 'juego-discord' : m.music ? `juego-musica${full}` : 'juego') : m.music ? `musica${full}` : 'home'
   if (want === phoneWanted) return
   if (phoneWanted !== null) log('celular ->', want)
   phoneWanted = want
   phonebox.gotoPage(want).catch((e) => log('  el celular no cambió de página:', e.message))
+}
+
+// ---- YouTube Music queue and playlists (from the Chrome extension, see extension/) -------------------
+const YTM_DIAG = join(process.env.APPDATA ?? '.', 'Deckbox', 'ytm-diag.json')
+const YTM_LISTS = join(process.env.APPDATA ?? '.', 'Deckbox', 'ytm-playlists.json')
+const ytm = { queue: [], playlists: [], at: 0, commands: [], diagSaved: false, pushedSig: '' }
+try {
+  ytm.playlists = JSON.parse(readFileSync(YTM_LISTS, 'utf8'))
+} catch {}
+
+/** The extension's report every 1.5 s; the answer carries what to do in the page. */
+function onYtmState(body) {
+  if (!body) return { commands: [] }
+  if (body.at && ytm.at === 0) log('extensión de YouTube Music conectada')
+  ytm.queue = Array.isArray(body.queue) ? body.queue : []
+  // The playlists come from the side menu, which YouTube Music hides on some screens (the full-screen player):
+  // keep the last list seen (also across restarts) instead of showing none.
+  if (Array.isArray(body.playlists) && body.playlists.length) {
+    const changed = JSON.stringify(body.playlists) !== JSON.stringify(ytm.playlists)
+    ytm.playlists = body.playlists
+    if (changed) {
+      try {
+        writeFileSync(YTM_LISTS, JSON.stringify(ytm.playlists))
+      } catch {}
+    }
+  }
+  ytm.at = Date.now()
+  if (body.diag && !ytm.diagSaved) {
+    // what the page looks like, kept for fixing the extension when YouTube changes it
+    try {
+      writeFileSync(YTM_DIAG, JSON.stringify(body.diag, null, 2))
+      ytm.diagSaved = true
+      ytm.commands.push({ cmd: 'diag', on: false })
+      log('diagnóstico de YouTube Music guardado')
+    } catch {}
+  }
+  pushYtm()
+  const commands = ytm.commands
+  ytm.commands = []
+  return { commands }
+}
+
+/** Queue and playlists for the phone's panel (phonebox/music-panel.html), only when they change. */
+function pushYtm() {
+  const queue = ytm.queue.slice(0, 60).map(({ t, a, img, cur }) => ({ t, a, img, cur: !!cur }))
+  const playlists = ytm.playlists.slice(0, 60).map(({ n, img }) => ({ n, img }))
+  const sig = JSON.stringify([queue, playlists])
+  if (sig === ytm.pushedSig) return
+  ytm.pushedSig = sig
+  phonebox.push('deckbox-musica', { value: queue.find((q) => q.cur)?.t ?? '', queue, playlists }).catch(() => {})
 }
 
 /** The game card on the phone (pushed value read by phonebox/game-card.html). */
@@ -167,10 +219,19 @@ function syncMicAlert() {
 // One key per sound that is active right now. Tap one to choose it, then − / + change it; hold it to mute it.
 const MIX_STEP = 5
 
-/** The music player's own audio, e.g. Chrome for YouTube Music. */
+/**
+ * The music player's own audio, e.g. "Google Chrome" for YouTube Music in Chrome. Windows names the player by its
+ * app id (Chrome, com.github.th-ch, Spotify.exe…), which doesn't always match the mixer's name: then fall back
+ * to a mixer entry that looks like a music player.
+ */
+const MUSIC_APPS = /chrome|edge|brave|firefox|opera|spotify|youtube music|music|tidal|deezer|vlc|foobar|winamp|itunes/i
 const musicSession = () => {
-  const appName = (live.media?.app ?? '').toLowerCase()
-  return appName ? session((s) => s.name.toLowerCase().includes(appName) || appName.includes(s.name.toLowerCase())) : null
+  const appName = (live.media?.app ?? '').toLowerCase().replace(/\.exe$/, '')
+  if (!appName) return null
+  return (
+    session((s) => s.name.toLowerCase().includes(appName) || appName.includes(s.name.toLowerCase())) ??
+    session((s) => MUSIC_APPS.test(s.name) && !/discord|system sounds/i.test(s.name))
+  )
 }
 
 const CHANNELS = {
@@ -1057,6 +1118,7 @@ const PREFS = join(process.env.APPDATA ?? '.', 'Deckbox', 'prefs.json')
 
 const BRIGHTNESS_STEPS = [30, 60, 100]
 let brightness = 100
+let musicPanel = true // the phone's queue/playlists panel shown (☰ hides it)
 
 function loadPrefs() {
   try {
@@ -1064,13 +1126,14 @@ function loadPrefs() {
     if (THEMES.includes(p.theme)) theme = p.theme
     if (SMALL_MODES.includes(p.smallMode)) smallMode = p.smallMode
     if (BRIGHTNESS_STEPS.includes(p.brightness)) brightness = p.brightness
+    if (typeof p.musicPanel === 'boolean') musicPanel = p.musicPanel
   } catch {}
 }
 
 function savePrefs() {
   try {
     mkdirSync(dirname(PREFS), { recursive: true })
-    writeFileSync(PREFS, JSON.stringify({ theme, smallMode, brightness }, null, 2))
+    writeFileSync(PREFS, JSON.stringify({ theme, smallMode, brightness, musicPanel }, null, 2))
   } catch (e) {
     log('no se pudieron guardar las preferencias:', e.message)
   }
@@ -1101,7 +1164,34 @@ async function main() {
         savePrefs()
         await deck?.setBrightness(brightness)
       },
-      state: () => ({ page, theme, brightness, smallMode }),
+      state: () => ({ page, theme, brightness, smallMode, ytm: { songs: ytm.queue.length, playlists: ytm.playlists.length, ageMs: ytm.at ? Date.now() - ytm.at : null } }),
+      // YouTube Music extension
+      ytm: (arg, body) => (arg === 'state' ? onYtmState(body) : null),
+      // the phone's music panel: play song n of the queue / saved playlist n
+      'ytm-queue': (n) => {
+        const i = Number(n)
+        if (!Number.isInteger(i) || i < 0 || i >= ytm.queue.length) throw new Error('no such song')
+        log(`cola -> ${ytm.queue[i].t}`)
+        ytm.commands.push({ cmd: 'queue', index: i })
+      },
+      // ☰ on the phone's music panel: 1 = show the queue and playlists, 0 = hide them (a bigger player)
+      panel: (v) => {
+        musicPanel = v !== '0'
+        log('panel de música ->', musicPanel ? 'visible' : 'oculto')
+        savePrefs()
+        syncPhone()
+      },
+      // ask the extension for a fresh look at the page (saved to %APPDATA%\Deckbox\ytm-diag.json)
+      'ytm-diag': () => {
+        ytm.diagSaved = false
+        ytm.commands.push({ cmd: 'diag', on: true })
+      },
+      'ytm-list': (n) => {
+        const list = ytm.playlists[Number(n)]
+        if (!list) throw new Error('no such playlist')
+        log(`lista -> ${list.n}`)
+        ytm.commands.push({ cmd: 'playlist', id: list.id })
+      },
     },
     log,
   )
@@ -1128,6 +1218,12 @@ async function main() {
     requestRender()
   }, 1500)
 
+  // Keep-alive: without a small-window message every few seconds the firmware logs "Host information not
+  // received, requesting reconnection" every 10 s and then blanks to the Ulanzi logo ("enter screen off").
+  // Mode BACKGROUND keeps our image; the firmware only draws its own clock over it right after a tap.
+  setInterval(() => {
+    if (!rendering) deck.setSmallWindow({ mode: SmallWindowMode.BACKGROUND }).catch(() => {})
+  }, 3000)
   setInterval(watchForeground, 1000)
   setInterval(() => requestRender(), 1000) // the Now Bar's progress and the clock move on their own
 

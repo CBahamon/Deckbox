@@ -1,0 +1,15 @@
+﻿{
+  "manifest_version": 3,
+  "name": "Deckbox para YouTube Music",
+  "version": "0.2.0",
+  "description": "Comparte tu cola y tus listas de YouTube Music con Deckbox (en este PC) para elegirlas desde el celular o el Ulanzi.",
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["http://127.0.0.1:8791/*"]
+}

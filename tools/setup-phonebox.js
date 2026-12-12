@@ -28,6 +28,24 @@ const SHORTCUTS = [
   cmd('deck-theme', 'Ulanzi Estilo', '🎨', '#f59e0b', 'theme/next'),
   cmd('deck-bright', 'Ulanzi Brillo', '🔆', '#14b8a6', 'brightness/next'),
 ]
+// The music panel's taps: a shortcut that takes the row number (PhoneBox "value" shortcuts start the program
+// directly, so wscript.exe by its full path and no quotes; {value} is its own argument).
+const valueCmd = (id, label, command) => ({
+  id,
+  label,
+  icon: '🎵',
+  color: '#ff0033',
+  cmd: join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'wscript.exe'),
+  args: `${VBS} ${command} {value}`,
+  toggle: false,
+  value: { min: 0, max: 199, step: 1 },
+})
+SHORTCUTS.push(
+  valueCmd('ytm-cola', 'Canción de la cola', 'ytm-queue'),
+  valueCmd('ytm-lista', 'Mis listas', 'ytm-list'),
+  { ...valueCmd('deck-panel', 'Mostrar cola', 'panel'), value: { min: 0, max: 1, step: 1 } }, // ☰ on the panel
+)
+
 // Lucide icons uploaded for them; otherwise PhoneBox shows wscript.exe's own icon.
 const ICONS = { 'deck-main': 'ui:house', 'deck-game': 'ui:gamepad-2', 'deck-theme': 'ui:palette', 'deck-bright': 'ui:sun' }
 
@@ -44,6 +62,20 @@ const alertWidget = (x, y, w) => ({
 // The game card (cover, name, time played, GPU/CPU): a Custom HTML widget fed by Deckbox's "deckbox-juego" value.
 const GAME_CARD = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'phonebox', 'game-card.html'), 'utf8')
 const gameCard = (x, y, w, h) => ({ id: 'tarjeta', type: 'html', x, y, w, h, options: { html: GAME_CARD, transparent: true } })
+
+// The music panel (clock + your YouTube Music queue and playlists), fed by "deckbox-musica" from the extension.
+const MUSIC_PANEL = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'phonebox', 'music-panel.html'), 'utf8')
+const musicPanel = (x, y, w, h) => ({ id: 'cola', type: 'html', x, y, w, h, options: { html: MUSIC_PANEL, transparent: true } })
+// The same panel hidden: a narrow strip with the time, the next song and "☰ Cola" to bring it back.
+const musicStrip = (x, y, w, h) => ({
+  id: 'cola',
+  type: 'html',
+  x,
+  y,
+  w,
+  h,
+  options: { html: MUSIC_PANEL.replace("var MODE = 'panel'", "var MODE = 'strip'"), transparent: true },
+})
 
 // One page per moment; Deckbox shows the right one (src/app.js, PHONE_PAGES). idleSec 0: stay, don't go home.
 const PAGES = [
@@ -70,10 +102,19 @@ const PAGES = [
     idleSec: 0,
     widgets: [
       gameCard(0, 0, 4, 6),
-      // 4 rows: below ~150 px of height PhoneBox hides the seek bar (style.css @container max-height: 150px)
-      { id: 'media', type: 'media', x: 4, y: 0, w: 8, h: 4, options: { volume: true } },
-      { id: 'lyrics', type: 'lyrics', x: 4, y: 4, w: 8, h: 2, options: { lookup: true } },
+      // full height: below ~150 px PhoneBox hides the seek bar (style.css @container max-height: 150px)
+      { id: 'media', type: 'media', x: 4, y: 0, w: 4, h: 6 },
+      musicPanel(8, 0, 4, 6),
     ],
+  },
+  {
+    // the same with the queue panel hidden (☰): a bigger player
+    id: 'juego-musica-full',
+    title: 'Juego + Música',
+    icon: '🎮',
+    enabled: true,
+    idleSec: 0,
+    widgets: [gameCard(0, 0, 4, 6), { id: 'media', type: 'media', x: 4, y: 0, w: 6, h: 6, options: { volume: true } }, musicStrip(10, 0, 2, 6)],
   },
   {
     // playing in a Discord call: who's talking first, the game and the music beside it
@@ -97,8 +138,16 @@ const PAGES = [
     idleSec: 0,
     widgets: [
       { id: 'media', type: 'media', x: 0, y: 0, w: 7, h: 6, options: { volume: true } },
-      { id: 'lyrics', type: 'lyrics', x: 7, y: 0, w: 5, h: 6, options: { lookup: true } },
+      musicPanel(7, 0, 5, 6),
     ],
+  },
+  {
+    id: 'musica-full',
+    title: 'Música',
+    icon: '🎶',
+    enabled: true,
+    idleSec: 0,
+    widgets: [{ id: 'media', type: 'media', x: 0, y: 0, w: 9, h: 6, options: { volume: true } }, musicStrip(9, 0, 3, 6)],
   },
 ]
 
@@ -119,6 +168,17 @@ const settings = await res.json()
 
 settings.shortcuts = upsert(settings.shortcuts, SHORTCUTS)
 settings.pages = upsert(settings.pages, PAGES)
+
+// The AI page (PhoneBox's own): the quotas one row shorter, a clock strip below, so every page shows the time.
+const ai = settings.pages.find((p) => p.id === 'ai')
+if (ai) {
+  const quotas = ai.widgets?.find((w) => w.type === 'quotas')
+  if (quotas) Object.assign(quotas, { x: 0, y: 0, w: 12, h: 5 })
+  ai.widgets = [
+    ...(ai.widgets ?? []).filter((w) => w.id !== 'hora'),
+    { id: 'hora', type: 'clock', x: 0, y: 5, w: 12, h: 1, options: { status: false, weather: false, date: true } },
+  ]
+}
 
 const put = await fetch(`${BASE}/api/settings`, {
   method: 'PUT',

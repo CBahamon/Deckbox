@@ -23,9 +23,11 @@
     #time { font-size: clamp(14px, 3vh, 28px); }
     .s b { font-size: clamp(16px, 3.6vh, 34px); }
   }
+  #clk { position: absolute; top: 12px; right: 16px; font-size: clamp(16px, 5vh, 34px); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 2px 10px rgba(0,0,0,.6); z-index: 2; }
   #idle { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: rgba(255,255,255,.5); font-size: 4vh; }
 </style>
 <div id="card">
+  <div id="clk"></div>
   <div id="bg"></div>
   <div id="cover"></div>
   <div id="info">
@@ -85,4 +87,10 @@
     if (phonebox.data.state) showPc(phonebox.data.state)
   }
   setInterval(tick, 30000)
+  function clock() {
+    var d = new Date(), h = d.getHours()
+    document.getElementById('clk').textContent = (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h < 12 ? ' a. m.' : ' p. m.')
+  }
+  clock()
+  setInterval(clock, 10000)
 </script>

@@ -1,0 +1,128 @@
+<!-- Deckbox music panel for a PhoneBox "Custom HTML" widget: the clock, your YouTube Music queue and saved
+     playlists. Data: pushed value "deckbox-musica" {queue:[{t,a,img,cur}], playlists:[{n,img}]} from Deckbox.
+     A tap runs the shortcut ytm-cola / ytm-lista with the row number (Deckbox -> the Chrome extension). -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: transparent; color: #fff; font-family: system-ui, Roboto, sans-serif; overflow: hidden; }
+  #wrap { height: 100%; display: flex; flex-direction: column; background: rgba(20,20,26,.92); border-radius: 26px; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
+  #clock { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+  #ampm { font-size: 13px; color: rgba(255,255,255,.55); font-weight: 700; margin-left: -6px; align-self: flex-end; padding-bottom: 6px; }
+  .tabs { margin-left: auto; display: flex; background: rgba(255,255,255,.07); border-radius: 999px; padding: 3px; }
+  .tab { border: 0; background: transparent; color: rgba(255,255,255,.6); font: 700 14px system-ui; padding: 7px 14px; border-radius: 999px; }
+  .tab.on { background: #ff0033; color: #fff; }
+  #list { flex: 1; overflow-y: auto; padding: 4px 8px 12px; touch-action: pan-y; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; }
+  .row:active { background: rgba(255,255,255,.12); }
+  .row.cur { background: rgba(255,0,51,.18); }
+  .row img, .row .ph { flex: none; width: 46px; height: 46px; border-radius: 10px; object-fit: cover; background: rgba(255,255,255,.08); }
+  .meta { min-width: 0; flex: 1; }
+  .t { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a { font-size: 13px; color: rgba(255,255,255,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .row.cur .t { color: #ff5577; }
+  .eq { flex: none; font-size: 12px; color: #ff5577; font-weight: 800; }
+  #empty { padding: 24px 16px; color: rgba(255,255,255,.55); font-size: 15px; line-height: 1.4; text-align: center; }
+  .burger { border: 0; background: rgba(255,255,255,.08); color: #fff; width: 38px; height: 38px; border-radius: 12px; font-size: 20px; line-height: 38px; flex: none; }
+  /* strip: the panel hidden, a narrow column with the time, the next song and the button to bring it back */
+  #strip { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: space-between; padding: 18px 10px; text-align: center; background: rgba(20,20,26,.92); border-radius: 26px; }
+  #strip .big { font-size: clamp(26px, 9vw, 54px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  #strip .date { font-size: 13px; color: rgba(255,255,255,.6); margin-top: 6px; text-transform: capitalize; }
+  #strip .next { font-size: 12px; color: rgba(255,255,255,.55); }
+  #strip .next b { display: block; color: #fff; font-size: 14px; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  #strip .show { border: 0; background: #ff0033; color: #fff; font: 800 15px system-ui; padding: 12px 10px; border-radius: 14px; width: 100%; }
+</style>
+<div id="wrap">
+  <header>
+    <div id="clock">--:--</div><div id="ampm"></div>
+    <div class="tabs"><button class="tab on" data-tab="queue">Cola</button><button class="tab" data-tab="lists">Mis listas</button></div>
+    <button class="burger" id="hide" title="Ocultar cola y listas">☰</button>
+  </header>
+  <div id="list"></div>
+</div>
+<div id="strip">
+  <div><div class="big" id="sclock">--:--</div><div class="date" id="sdate"></div></div>
+  <div class="next" id="snext"></div>
+  <button class="show" id="show">☰ Cola</button>
+</div>
+<script>
+  // 'panel' (queue and playlists) or 'strip' (panel hidden); set per page by tools/setup-phonebox.js
+  var MODE = 'panel'
+  var KEY = 'deckbox-musica'
+  var data = { queue: [], playlists: [] }
+  var tab = 'queue'
+  var lastSig = ''
+
+  function clock() {
+    var d = new Date(), h = d.getHours()
+    var hm = (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0')
+    document.getElementById('clock').textContent = hm
+    document.getElementById('ampm').textContent = h < 12 ? 'a. m.' : 'p. m.'
+    document.getElementById('sclock').textContent = hm
+    document.getElementById('sdate').textContent = d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short' })
+  }
+  function renderStrip() {
+    var q = data.queue || [], i = -1
+    for (var k = 0; k < q.length; k++) if (q[k].cur) { i = k; break }
+    var next = i >= 0 ? q[i + 1] : null
+    document.getElementById('snext').innerHTML = next ? 'Siguiente<b>' + esc(next.t) + '</b>' : ''
+  }
+  function pick(d) {
+    var x = d && ((d.items && d.items[KEY]) || d[KEY])
+    return x ? x.data || x : null
+  }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] }) }
+
+  function render(force) {
+    var rows = tab === 'queue' ? data.queue || [] : data.playlists || []
+    var sig = tab + JSON.stringify(rows)
+    if (!force && sig === lastSig) return
+    lastSig = sig
+    var list = document.getElementById('list')
+    if (!rows.length) {
+      list.innerHTML = '<div id="empty">' + (tab === 'queue'
+        ? 'Abre YouTube Music en Chrome y pon algo: aquí verás lo que sigue.'
+        : 'Tus listas aparecen cuando el menú lateral de YouTube Music las muestra.') + '</div>'
+      return
+    }
+    list.innerHTML = rows.map(function (r, i) {
+      var pic = r.img ? '<img src="' + esc(r.img) + '" loading="lazy">' : '<div class="ph"></div>'
+      var sub = tab === 'queue' ? '<div class="a">' + esc(r.a) + '</div>' : ''
+      return '<div class="row' + (r.cur ? ' cur' : '') + '" data-i="' + i + '">' + pic +
+        '<div class="meta"><div class="t">' + esc(r.t || r.n) + '</div>' + sub + '</div>' +
+        (r.cur ? '<div class="eq">SONANDO</div>' : '') + '</div>'
+    }).join('')
+    if (tab === 'queue') {
+      var cur = list.querySelector('.row.cur')
+      if (cur && force) cur.scrollIntoView({ block: 'center' })
+    }
+  }
+
+  document.getElementById('list').addEventListener('click', function (e) {
+    var row = e.target.closest('.row')
+    if (!row) return
+    row.style.background = 'rgba(255,255,255,.18)'
+    phonebox.run(tab === 'queue' ? 'ytm-cola' : 'ytm-lista', Number(row.dataset.i))
+  })
+  document.querySelectorAll('.tab').forEach(function (b) {
+    b.addEventListener('click', function () {
+      tab = b.dataset.tab
+      document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x === b) })
+      render(true)
+    })
+  })
+
+  // ☰: tell Deckbox, which switches the phone to the page with or without the panel (and remembers it)
+  document.getElementById('hide').addEventListener('click', function () { phonebox.run('deck-panel', 0) })
+  document.getElementById('show').addEventListener('click', function () { phonebox.run('deck-panel', 1) })
+  if (MODE === 'strip') {
+    document.getElementById('wrap').style.display = 'none'
+    document.getElementById('strip').style.display = 'flex'
+  }
+
+  phonebox.on('push', function (d) { var v = pick(d); if (v) { data = v; render(); renderStrip() } })
+  if (phonebox.data && phonebox.data.push) { var v = pick(phonebox.data.push); if (v) data = v }
+  render(true)
+  renderStrip()
+  clock()
+  setInterval(clock, 10000)
+</script>
