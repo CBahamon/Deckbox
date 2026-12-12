@@ -424,7 +424,8 @@ async function refresh() {
     live.media = media?.media ?? null
     live.mediaAt = Date.now()
     live.discord = discord
-    const artKey = live.media ? `${live.media.title}|${live.media.artist}` : ''
+    // artId changes when PhoneBox has the new cover, which can come a moment after the new title
+    const artKey = live.media ? `${live.media.title}|${live.media.artist}|${live.media.artId}` : ''
     if (artKey !== live.artKey) {
       live.artKey = artKey
       live.art = live.media ? await phonebox.art().catch(() => null) : null
@@ -1233,7 +1234,7 @@ async function main() {
     syncPhone()
     syncMicAlert()
     requestRender()
-  }, 1500)
+  }, 1000)
 
   // Keep-alive: without a small-window message every few seconds the firmware logs "Host information not
   // received, requesting reconnection" every 10 s and then blanks to the Ulanzi logo ("enter screen off").

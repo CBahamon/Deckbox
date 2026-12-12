@@ -124,14 +124,21 @@
   const LIST_ROW = 'ytmusic-responsive-list-item-renderer'
   function listRows() {
     if (location.pathname !== '/playlist') return []
-    const shelf = document.querySelector('ytmusic-playlist-shelf-renderer, ytmusic-section-list-renderer')
-    return [...(shelf ?? document).querySelectorAll(LIST_ROW)]
+    // the new two-column page: the header in one section list, the songs in the playlist shelf of the other
+    const shelf = document.querySelector('ytmusic-playlist-shelf-renderer')
+    if (shelf) return [...shelf.querySelectorAll(LIST_ROW)]
+    const results = document.querySelector('ytmusic-two-column-browse-results-renderer #secondary, ytmusic-two-column-browse-results-renderer')
+    return [...(results ?? document).querySelectorAll(LIST_ROW)]
   }
+  const headerName = () => text(first(document.querySelector(HEADER), ['h1 .title', 'h1', '.title']))
   function readListView() {
     if (location.pathname !== '/playlist') return null
     const id = new URLSearchParams(location.search).get('list')
-    const header = document.querySelector(HEADER)
-    const name = text(first(header, ['h1', '.title', 'yt-formatted-string.title', 'h2'])) || ''
+    const name = headerName()
+    // right after a tap the address already says the new playlist while the page still shows the old one: wait
+    // until the header has the name the side menu gives this playlist
+    const expected = readPlaylists().find((p) => p.id === id)?.n
+    if (expected && name && expected !== name) return null
     const tracks = listRows()
       .slice(0, 150)
       .map((el) => ({
