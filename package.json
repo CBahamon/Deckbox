@@ -1,0 +1,24 @@
+{
+  "name": "deckbox",
+  "version": "0.1.0",
+  "description": "Ulanzi D200 sin Ulanzi Studio, integrado con PhoneBox: teclas y celular que cambian según lo que estés haciendo.",
+  "type": "module",
+  "main": "src/app.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/app.js",
+    "setup-phonebox": "node tools/setup-phonebox.js",
+    "preview": "node tools/preview.js docs/estilos-iconos.png",
+    "screenshot": "node tools/screenshot.js deck.png"
+  },
+  "author": "Cristian Camilo Bahamon Castaño",
+  "license": "MIT",
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "jszip": "^3.10.2",
+    "koffi": "^2.16.4",
+    "lucide-static": "^1.90.0",
+    "node-hid": "^3.4.0",
+    "simple-icons": "^16.40.0"
+  }
+}

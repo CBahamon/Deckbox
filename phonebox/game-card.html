@@ -1,0 +1,88 @@
+<!-- Deckbox game card for a PhoneBox "Custom HTML" widget.
+     Data: pushed value "deckbox-juego" {name, since, cover, source} from Deckbox, and PhoneBox's PC stats. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: transparent; color: #fff; font-family: system-ui, Roboto, sans-serif; overflow: hidden; }
+  #card { position: relative; height: 100%; border-radius: 26px; overflow: hidden; display: flex; background: #0b0b0f; }
+  #bg { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(38px) saturate(1.4) brightness(0.55); transform: scale(1.1); }
+  #cover { position: relative; flex: none; height: 100%; aspect-ratio: 3 / 4; background-size: cover; background-position: center; box-shadow: 8px 0 30px rgba(0,0,0,.45); }
+  #info { position: relative; flex: 1; min-width: 0; padding: 4% 5%; display: flex; flex-direction: column; justify-content: center; gap: 6%; }
+  #label { font-size: clamp(11px, 2.6vh, 20px); letter-spacing: .18em; text-transform: uppercase; color: #4ade80; font-weight: 700; }
+  #name { font-size: clamp(18px, 9vh, 64px); font-weight: 800; line-height: 1.05; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #time { font-size: clamp(14px, 5.5vh, 40px); color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
+  #stats { display: flex; gap: 6%; flex-wrap: wrap; }
+  .s { display: flex; flex-direction: column; }
+  .s b { font-size: clamp(16px, 7vh, 52px); font-variant-numeric: tabular-nums; }
+  .s span { font-size: clamp(10px, 2.4vh, 18px); letter-spacing: .14em; color: rgba(255,255,255,.6); font-weight: 700; }
+  /* tall and narrow (a column on the phone): cover on top */
+  @media (max-aspect-ratio: 1/1) {
+    #card { flex-direction: column; }
+    #cover { width: 100%; height: auto; flex: 1; aspect-ratio: auto; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+    #info { flex: none; padding: 5% 6% 7%; gap: 10px; }
+    #name { font-size: clamp(18px, 4.2vh, 40px); }
+    #time { font-size: clamp(14px, 3vh, 28px); }
+    .s b { font-size: clamp(16px, 3.6vh, 34px); }
+  }
+  #idle { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: rgba(255,255,255,.5); font-size: 4vh; }
+</style>
+<div id="card">
+  <div id="bg"></div>
+  <div id="cover"></div>
+  <div id="info">
+    <div id="label">🎮 Jugando</div>
+    <div id="name">—</div>
+    <div id="time"></div>
+    <div id="stats">
+      <div class="s"><b id="gpu">–</b><span>GPU</span></div>
+      <div class="s"><b id="temp">–</b><span>GPU °C</span></div>
+      <div class="s"><b id="cpu">–</b><span>CPU</span></div>
+    </div>
+  </div>
+  <div id="idle">No hay juego abierto</div>
+</div>
+<script>
+  var KEY = 'deckbox-juego'
+  var game = null
+  var lastCover = ''
+
+  function pick(d) {
+    var x = d && ((d.items && d.items[KEY]) || d[KEY])
+    return x ? x.data || x : null
+  }
+  function showGame(g) {
+    game = g
+    var on = !!(g && g.name)
+    document.getElementById('idle').style.display = on ? 'none' : 'flex'
+    if (!on) return
+    document.getElementById('name').textContent = g.name
+    if (g.cover && g.cover !== lastCover) {
+      lastCover = g.cover
+      var url = 'url("' + g.cover + '")'
+      document.getElementById('cover').style.backgroundImage = url
+      document.getElementById('bg').style.backgroundImage = url
+    }
+    tick()
+  }
+  function tick() {
+    if (!game || !game.since) return
+    var m = Math.max(0, Math.floor((Date.now() - game.since) / 60000))
+    var h = Math.floor(m / 60)
+    document.getElementById('time').textContent = 'Jugando hace ' + (h ? h + ' h ' : '') + (m % 60) + ' min'
+  }
+  function showPc(s) {
+    var pc = s && s.pc
+    if (!pc) return
+    var r = function (n) { return n == null ? '–' : Math.round(n) }
+    document.getElementById('gpu').textContent = r(pc.gpu && pc.gpu.util) + '%'
+    document.getElementById('temp').textContent = r(pc.gpu && pc.gpu.temp) + '°'
+    document.getElementById('cpu').textContent = r(pc.cpu) + '%'
+  }
+
+  phonebox.on('push', function (d) { showGame(pick(d)) })
+  phonebox.on('state', showPc)
+  if (phonebox.data) {
+    if (phonebox.data.push) showGame(pick(phonebox.data.push))
+    if (phonebox.data.state) showPc(phonebox.data.state)
+  }
+  setInterval(tick, 30000)
+</script>
