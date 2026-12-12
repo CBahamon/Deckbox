@@ -222,6 +222,18 @@ const stepSelected = (delta) => async () => {
 
 const capture = () => combo(VK.LWIN, VK.ALT, VK.PRINT) // Xbox Game Bar: screenshot of the game
 
+/** Hold ⏮ / ⏭: jump back / forward 10 s in the song. */
+const seekBy = (deltaMs) => async () => {
+  const p = mediaPosition()
+  if (!p || !live.media?.canSeek) return
+  const ms = Math.max(0, Math.min(p.dur - 1000, p.pos + deltaMs))
+  live.media.posMs = ms // the Now Bar moves now; PhoneBox confirms on the next reading
+  live.media.ageMs = 0
+  live.mediaAt = Date.now()
+  requestRender()
+  await phonebox.seek(ms)
+}
+
 const goHome = () => {
   if (live.foreground?.fullscreen) manualUntilWindowed = true
   goPage('main')
@@ -236,11 +248,11 @@ PAGES.game = () => {
     keys[0] = { label: 'Mic DC', icon: 'ui:mic', bg: '#5865f2', press: discordKey('mute'), kind: 'dc-mute' }
     keys[1] = { label: 'Sordo', icon: 'ui:headphones', bg: '#5865f2', press: discordKey('deafen'), kind: 'dc-deaf' }
     keys[2] = { label: 'Play', icon: 'ui:play', bg: '#64748b', press: () => phonebox.mediaAction('playpause'), kind: 'play' }
-    keys[3] = { label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next') }
+    keys[3] = { label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next'), hold: seekBy(10000) }
   } else {
-    keys[0] = { label: 'Anterior', icon: 'ui:skip-back', bg: '#64748b', press: () => phonebox.mediaAction('prev') }
+    keys[0] = { label: 'Anterior', icon: 'ui:skip-back', bg: '#64748b', press: () => phonebox.mediaAction('prev'), hold: seekBy(-10000) }
     keys[1] = { label: 'Play', icon: 'ui:play', bg: '#64748b', press: () => phonebox.mediaAction('playpause'), kind: 'play' }
-    keys[2] = { label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next') }
+    keys[2] = { label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next'), hold: seekBy(10000) }
     keys[3] = { label: 'Captura', icon: 'ui:camera', bg: '#0ea5e9', press: capture }
   }
   keys[4] = { label: 'Volver', icon: 'ui:undo-2', bg: '#f59e0b', press: altTab }
@@ -277,9 +289,9 @@ PAGES.main = {
   3: { group: 'control', label: 'Volver', icon: 'ui:undo-2', bg: '#f59e0b', press: altTab },
   4: { group: 'app', label: 'YT Music', icon: 'brand:youtubemusic', bg: '#ff0033', press: youtubeMusic },
 
-  5: { group: 'control', label: 'Anterior', icon: 'ui:skip-back', bg: '#64748b', press: () => phonebox.mediaAction('prev') },
+  5: { group: 'control', label: 'Anterior', icon: 'ui:skip-back', bg: '#64748b', press: () => phonebox.mediaAction('prev'), hold: seekBy(-10000) },
   6: { group: 'control', label: 'Play', icon: 'ui:play', bg: '#64748b', press: () => phonebox.mediaAction('playpause'), hold: youtubeMusic },
-  7: { group: 'control', label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next') },
+  7: { group: 'control', label: 'Siguiente', icon: 'ui:skip-forward', bg: '#64748b', press: () => phonebox.mediaAction('next'), hold: seekBy(10000) },
   8: { group: 'control', label: 'Vol −', icon: 'ui:volume-1', bg: '#14b8a6', press: volumeKey(VK.VOLUME_DOWN, -2 * VOLUME_TAPS) },
   9: { group: 'control', label: 'Vol +', icon: 'ui:volume-2', bg: '#14b8a6', press: volumeKey(VK.VOLUME_UP, 2 * VOLUME_TAPS) },
 

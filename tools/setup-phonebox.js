@@ -70,8 +70,9 @@ const PAGES = [
     idleSec: 0,
     widgets: [
       gameCard(0, 0, 4, 6),
-      { id: 'media', type: 'media', x: 4, y: 0, w: 8, h: 3, options: { volume: true } },
-      { id: 'lyrics', type: 'lyrics', x: 4, y: 3, w: 8, h: 3, options: { lookup: true } },
+      // 4 rows: below ~150 px of height PhoneBox hides the seek bar (style.css @container max-height: 150px)
+      { id: 'media', type: 'media', x: 4, y: 0, w: 8, h: 4, options: { volume: true } },
+      { id: 'lyrics', type: 'lyrics', x: 4, y: 4, w: 8, h: 2, options: { lookup: true } },
     ],
   },
   {
@@ -83,9 +84,9 @@ const PAGES = [
     idleSec: 0,
     widgets: [
       { id: 'discord', type: 'discord', x: 0, y: 0, w: 6, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
-      gameCard(6, 0, 6, 3),
-      { id: 'media', type: 'media', x: 6, y: 3, w: 6, h: 2 },
-      alertWidget(6, 5, 6),
+      gameCard(6, 0, 6, 2),
+      // tall enough to keep the seek bar; your Discord mute shows on the Discord widget's own mic button
+      { id: 'media', type: 'media', x: 6, y: 2, w: 6, h: 4 },
     ],
   },
   {

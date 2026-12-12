@@ -22,6 +22,8 @@ export const phonebox = {
   art: async () => Buffer.from(await call('GET', '/api/art')),
 
   mediaAction: (action) => call('POST', `/api/media/${action}`), // playpause | next | prev
+  /** Jump to a position in the song (milliseconds), like dragging PhoneBox's seek bar. */
+  seek: (ms) => call('POST', '/api/media/seek', { ms: Math.max(0, Math.round(ms)) }),
   volume: (op) => call('POST', '/api/volume', { op }), // up | down | mute
   setDeviceMute: (id, muted) => call('POST', '/api/controls/command/device', { id, muted }),
   /** The whole PC's volume (default output), 0-100. */
