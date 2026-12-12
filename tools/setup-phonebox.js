@@ -42,7 +42,9 @@ const valueCmd = (id, label, command) => ({
 })
 SHORTCUTS.push(
   valueCmd('ytm-cola', 'Canción de la cola', 'ytm-queue'),
-  valueCmd('ytm-lista', 'Mis listas', 'ytm-list'),
+  valueCmd('ytm-lista', 'Abrir lista', 'ytm-list'),
+  valueCmd('ytm-pista', 'Lista desde canción', 'ytm-track'),
+  { ...valueCmd('ytm-todo', 'Reproducir lista', 'ytm-all'), value: { min: 0, max: 1, step: 1 } },
   { ...valueCmd('deck-panel', 'Mostrar cola', 'panel'), value: { min: 0, max: 1, step: 1 } }, // ☰ on the panel
 )
 
@@ -124,10 +126,24 @@ const PAGES = [
     enabled: true,
     idleSec: 0,
     widgets: [
-      { id: 'discord', type: 'discord', x: 0, y: 0, w: 6, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
-      gameCard(6, 0, 6, 2),
-      // tall enough to keep the seek bar; your Discord mute shows on the Discord widget's own mic button
-      { id: 'media', type: 'media', x: 6, y: 2, w: 6, h: 4 },
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 5, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      // full height keeps the seek bar; your Discord mute shows on the Discord widget's own mic button
+      { id: 'media', type: 'media', x: 5, y: 0, w: 4, h: 6 },
+      musicPanel(9, 0, 3, 6),
+    ],
+  },
+  {
+    // the call with the music panel hidden (☰): the game card comes back
+    id: 'juego-discord-full',
+    title: 'Juego + Discord',
+    icon: '🎧',
+    enabled: true,
+    idleSec: 0,
+    widgets: [
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 5, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      gameCard(5, 0, 5, 2),
+      { id: 'media', type: 'media', x: 5, y: 2, w: 5, h: 4 },
+      musicStrip(10, 0, 2, 6),
     ],
   },
   {

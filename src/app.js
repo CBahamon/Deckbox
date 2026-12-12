@@ -133,7 +133,7 @@ function syncPhone() {
   const m = moments()
   // with music: the page with the queue panel, or its "-full" twin when you hid the panel (☰)
   const full = musicPanel ? '' : '-full'
-  const want = m.game ? (m.call ? 'juego-discord' : m.music ? `juego-musica${full}` : 'juego') : m.music ? `musica${full}` : 'home'
+  const want = m.game ? (m.call ? `juego-discord${full}` : m.music ? `juego-musica${full}` : 'juego') : m.music ? `musica${full}` : 'home'
   if (want === phoneWanted) return
   if (phoneWanted !== null) log('celular ->', want)
   phoneWanted = want
@@ -143,7 +143,7 @@ function syncPhone() {
 // ---- YouTube Music queue and playlists (from the Chrome extension, see extension/) -------------------
 const YTM_DIAG = join(process.env.APPDATA ?? '.', 'Deckbox', 'ytm-diag.json')
 const YTM_LISTS = join(process.env.APPDATA ?? '.', 'Deckbox', 'ytm-playlists.json')
-const ytm = { queue: [], playlists: [], at: 0, commands: [], diagSaved: false, pushedSig: '' }
+const ytm = { queue: [], playlists: [], list: null, at: 0, commands: [], diagSaved: false, pushedSig: '' }
 try {
   ytm.playlists = JSON.parse(readFileSync(YTM_LISTS, 'utf8'))
 } catch {}
@@ -153,6 +153,7 @@ function onYtmState(body) {
   if (!body) return { commands: [] }
   if (body.at && ytm.at === 0) log('extensión de YouTube Music conectada')
   ytm.queue = Array.isArray(body.queue) ? body.queue : []
+  ytm.list = body.list?.tracks ? body.list : null // the playlist page open in YouTube Music, if any
   // The playlists come from the side menu, which YouTube Music hides on some screens (the full-screen player):
   // keep the last list seen (also across restarts) instead of showing none.
   if (Array.isArray(body.playlists) && body.playlists.length) {
@@ -183,11 +184,13 @@ function onYtmState(body) {
 /** Queue and playlists for the phone's panel (phonebox/music-panel.html), only when they change. */
 function pushYtm() {
   const queue = ytm.queue.slice(0, 60).map(({ t, a, img, cur }) => ({ t, a, img, cur: !!cur }))
-  const playlists = ytm.playlists.slice(0, 60).map(({ n, img }) => ({ n, img }))
-  const sig = JSON.stringify([queue, playlists])
+  const playlists = ytm.playlists.slice(0, 60).map(({ id, n, img }) => ({ id, n, img }))
+  // the open playlist's songs, to pick where to start (the push value is limited to 64 KB)
+  const list = ytm.list ? { id: ytm.list.id, name: ytm.list.name, tracks: ytm.list.tracks.slice(0, 60).map(({ t, a, img }) => ({ t, a, img })) } : null
+  const sig = JSON.stringify([queue, playlists, list])
   if (sig === ytm.pushedSig) return
   ytm.pushedSig = sig
-  phonebox.push('deckbox-musica', { value: queue.find((q) => q.cur)?.t ?? '', queue, playlists }).catch(() => {})
+  phonebox.push('deckbox-musica', { value: queue.find((q) => q.cur)?.t ?? '', queue, playlists, list }).catch(() => {})
 }
 
 /** The game card on the phone (pushed value read by phonebox/game-card.html). */
@@ -1186,11 +1189,25 @@ async function main() {
         ytm.diagSaved = false
         ytm.commands.push({ cmd: 'diag', on: true })
       },
+      // open saved playlist n in YouTube Music, without playing it: its songs come back to choose from
       'ytm-list': (n) => {
         const list = ytm.playlists[Number(n)]
         if (!list) throw new Error('no such playlist')
-        log(`lista -> ${list.n}`)
-        ytm.commands.push({ cmd: 'playlist', id: list.id })
+        log(`abrir lista -> ${list.n}`)
+        ytm.commands.push({ cmd: 'open-playlist', id: list.id })
+      },
+      // play the open playlist from song n / all of it
+      'ytm-track': (n) => {
+        const i = Number(n)
+        const song = ytm.list?.tracks?.[i]
+        if (!song) throw new Error('no such song')
+        log(`lista desde -> ${song.t}`)
+        ytm.commands.push({ cmd: 'list-track', index: i })
+      },
+      'ytm-all': () => {
+        if (!ytm.list) throw new Error('no playlist open')
+        log(`reproducir lista -> ${ytm.list.name}`)
+        ytm.commands.push({ cmd: 'list-play' })
       },
     },
     log,

@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "Deckbox para YouTube Music",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Comparte tu cola y tus listas de YouTube Music con Deckbox (en este PC) para elegirlas desde el celular o el Ulanzi.",
   "content_scripts": [
     {

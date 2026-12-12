@@ -105,11 +105,11 @@
     return named || header.querySelector('ytmusic-play-button-renderer')
   }
 
-  /** Open a playlist inside the app (no page reload, so no "Leave app?") and start it. */
-  async function playPlaylist(id) {
+  /** Open a playlist page inside the app (no page reload, so no "Leave app?"), without playing it. */
+  async function openPlaylist(id) {
     if (!/^[\w-]+$/.test(id)) return false
+    if (location.pathname === '/playlist' && new URLSearchParams(location.search).get('list') === id) return true
     const link = playlistLinks().find((a) => new URL(a.href, location.origin).searchParams.get('list') === id)
-    const before = document.querySelector(HEADER)
     if (link) {
       press(link.closest('tp-yt-paper-item') || link)
     } else {
@@ -117,14 +117,53 @@
       history.pushState({}, '', `/playlist?list=${encodeURIComponent(id)}`)
       window.dispatchEvent(new PopStateEvent('popstate', { state: {} }))
     }
-    // wait for the playlist page (a new header) and press its Play
-    const play = await until(() => {
-      const h = document.querySelector(HEADER)
-      return location.search.includes(id) && h && h !== before ? headerPlay() : null
-    }, 8000)
-    if (!play) return false
-    press(play)
-    return true
+    return !!(await until(() => location.search.includes(id) && listRows().length, 8000))
+  }
+
+  // ---- the open playlist's songs, to choose where to start ---------------------------------------
+  const LIST_ROW = 'ytmusic-responsive-list-item-renderer'
+  function listRows() {
+    if (location.pathname !== '/playlist') return []
+    const shelf = document.querySelector('ytmusic-playlist-shelf-renderer, ytmusic-section-list-renderer')
+    return [...(shelf ?? document).querySelectorAll(LIST_ROW)]
+  }
+  function readListView() {
+    if (location.pathname !== '/playlist') return null
+    const id = new URLSearchParams(location.search).get('list')
+    const header = document.querySelector(HEADER)
+    const name = text(first(header, ['h1', '.title', 'yt-formatted-string.title', 'h2'])) || ''
+    const tracks = listRows()
+      .slice(0, 150)
+      .map((el) => ({
+        t: text(first(el, ['.title-column .title', '.title', 'yt-formatted-string a'])),
+        a: text(first(el, ['.secondary-flex-columns yt-formatted-string', '.secondary-flex-columns'])),
+        img: imgOf(el),
+      }))
+      .filter((s) => s.t)
+    return { id, name, tracks }
+  }
+  /** Play the open playlist starting at song n (its own play button, like a mouse click). */
+  async function playListTrack(index) {
+    const el = listRows()[index]
+    if (!el) return false
+    const title = text(first(el, ['.title-column .title', '.title']))
+    const nowPlaying = () => text(document.querySelector('ytmusic-player-bar .title'))
+    const targets = [
+      el.querySelector('ytmusic-item-thumbnail-overlay-renderer ytmusic-play-button-renderer'),
+      el.querySelector('ytmusic-play-button-renderer'),
+      el.querySelector('ytmusic-item-thumbnail-overlay-renderer'),
+    ].filter(Boolean)
+    for (const t of targets) {
+      press(t)
+      if (await until(() => nowPlaying() === title, 2500)) return true
+    }
+    return false
+  }
+  /** "Play all" on the open playlist page. */
+  async function playListAll() {
+    const play = await until(headerPlay, 4000)
+    if (play) press(play)
+    return !!play
   }
 
   // ---- diagnostics: what the page looks like (so Deckbox's code can follow YouTube's changes) -------
@@ -143,6 +182,8 @@
       ytmusicTags: Object.fromEntries([...tags].sort((a, b) => b[1] - a[1]).slice(0, 60)),
       queueItemSample: snip(queueItems()[0]),
       headerSample: snip(document.querySelector(HEADER)),
+      listRows: listRows().length,
+      listRowSample: snip(listRows()[0]),
     }
   }
 
@@ -155,7 +196,9 @@
     try {
       for (const c of commands) {
         if (c.cmd === 'queue') await playQueue(Number(c.index))
-        else if (c.cmd === 'playlist') await playPlaylist(String(c.id))
+        else if (c.cmd === 'open-playlist') await openPlaylist(String(c.id))
+        else if (c.cmd === 'list-track') await playListTrack(Number(c.index))
+        else if (c.cmd === 'list-play') await playListAll()
         else if (c.cmd === 'diag') wantDiag = !!c.on
       }
     } finally {
@@ -163,7 +206,7 @@
     }
   }
   function tick() {
-    const state = { at: Date.now(), queue: readQueue(), playlists: readPlaylists() }
+    const state = { at: Date.now(), queue: readQueue(), playlists: readPlaylists(), list: readListView() }
     if (wantDiag) state.diag = diagnose()
     chrome.runtime.sendMessage({ type: 'state', state }, (out) => {
       if (chrome.runtime.lastError || !out?.commands?.length) return
