@@ -119,9 +119,21 @@ const PAGES = [
     widgets: [gameCard(0, 0, 4, 6), { id: 'media', type: 'media', x: 4, y: 0, w: 6, h: 6, options: { volume: true } }, musicStrip(10, 0, 2, 6)],
   },
   {
-    // playing in a Discord call: who's talking first, the game and the music beside it
+    // playing in a Discord call, no music: just the call and the game, both big
     id: 'juego-discord',
     title: 'Juego + Discord',
+    icon: '🎧',
+    enabled: true,
+    idleSec: 0,
+    widgets: [
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 7, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      gameCard(7, 0, 5, 6),
+    ],
+  },
+  {
+    // playing in a Discord call with music: who's talking first, the player and the queue beside it
+    id: 'juego-discord-musica',
+    title: 'Juego + Discord + Música',
     icon: '🎧',
     enabled: true,
     idleSec: 0,
@@ -133,9 +145,9 @@ const PAGES = [
     ],
   },
   {
-    // the call with the music panel hidden (☰): the game card comes back
-    id: 'juego-discord-full',
-    title: 'Juego + Discord',
+    // the call with music, the queue panel hidden (☰): the game card comes back
+    id: 'juego-discord-musica-full',
+    title: 'Juego + Discord + Música',
     icon: '🎧',
     enabled: true,
     idleSec: 0,
@@ -183,7 +195,12 @@ const version = res.headers.get('x-config-version')
 const settings = await res.json()
 
 settings.shortcuts = upsert(settings.shortcuts, SHORTCUTS)
-settings.pages = upsert(settings.pages, PAGES)
+// pages this script made in earlier versions and no longer uses
+const RETIRED = ['juego-discord-full']
+settings.pages = upsert(
+  settings.pages.filter((p) => !RETIRED.includes(p.id)),
+  PAGES,
+)
 
 // The AI page (PhoneBox's own): the quotas one row shorter, a clock strip below, so every page shows the time.
 const ai = settings.pages.find((p) => p.id === 'ai')

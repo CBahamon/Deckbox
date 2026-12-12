@@ -133,7 +133,17 @@ function syncPhone() {
   const m = moments()
   // with music: the page with the queue panel, or its "-full" twin when you hid the panel (☰)
   const full = musicPanel ? '' : '-full'
-  const want = m.game ? (m.call ? `juego-discord${full}` : m.music ? `juego-musica${full}` : 'juego') : m.music ? `musica${full}` : 'home'
+  const want = m.game
+    ? m.call
+      ? m.music
+        ? `juego-discord-musica${full}`
+        : 'juego-discord' // in a call without music: just the call and the game
+      : m.music
+        ? `juego-musica${full}`
+        : 'juego'
+    : m.music
+      ? `musica${full}`
+      : 'home'
   if (want === phoneWanted) return
   if (phoneWanted !== null) log('celular ->', want)
   phoneWanted = want
