@@ -170,6 +170,44 @@ const PAGES = [
     ],
   },
   {
+    // in a Discord call without a game: the call big, the time and your mic beside it
+    id: 'llamada',
+    title: 'Llamada',
+    icon: '🎧',
+    enabled: true,
+    idleSec: 0,
+    widgets: [
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 8, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      { id: 'hora', type: 'clock', x: 8, y: 0, w: 4, h: 4, options: { status: false, weather: true, date: true } },
+      alertWidget(8, 4, 4),
+    ],
+  },
+  {
+    // in a call with music
+    id: 'llamada-musica',
+    title: 'Llamada + Música',
+    icon: '🎧',
+    enabled: true,
+    idleSec: 0,
+    widgets: [
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 5, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      { id: 'media', type: 'media', x: 5, y: 0, w: 4, h: 6 },
+      musicPanel(9, 0, 3, 6),
+    ],
+  },
+  {
+    id: 'llamada-musica-full',
+    title: 'Llamada + Música',
+    icon: '🎧',
+    enabled: true,
+    idleSec: 0,
+    widgets: [
+      { id: 'discord', type: 'discord', x: 0, y: 0, w: 5, h: 6, options: { layout: 'focus', control: true, channels: true, notifications: true } },
+      { id: 'media', type: 'media', x: 5, y: 0, w: 5, h: 6, options: { volume: true } },
+      musicStrip(10, 0, 2, 6),
+    ],
+  },
+  {
     id: 'musica-full',
     title: 'Música',
     icon: '🎶',

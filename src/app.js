@@ -141,9 +141,13 @@ function syncPhone() {
       : m.music
         ? `juego-musica${full}`
         : 'juego'
-    : m.music
-      ? `musica${full}`
-      : 'home'
+    : m.call
+      ? m.music
+        ? `llamada-musica${full}`
+        : 'llamada' // a Discord call without a game
+      : m.music
+        ? `musica${full}`
+        : 'home'
   if (want === phoneWanted) return
   if (phoneWanted !== null) log('celular ->', want)
   phoneWanted = want
@@ -310,6 +314,7 @@ const seekBy = (deltaMs) => async () => {
 
 const goHome = () => {
   if (live.foreground?.fullscreen) manualUntilWindowed = true
+  if (moments().call) manualUntilCallEnds = true // left the call's mixer page by hand: don't bring it back
   goPage('main')
 }
 
@@ -1086,7 +1091,8 @@ function watchForeground() {
     if (page === 'main' && !manualUntilWindowed) goPage('game', { auto: true })
   } else if (!isGame) {
     manualUntilWindowed = false
-    if (autoPage === 'game' && page === 'game') goPage('main')
+    // out of the game: back to the main page, unless a Discord call keeps the mixer page (watchCall)
+    if (autoPage === 'game' && page === 'game' && !moments().call) goPage('main')
   }
   // the game stays "on" while it's open (alt-tabbing to Discord doesn't end it); closed -> over
   if (currentGame && !isGame) {
@@ -1096,6 +1102,24 @@ function watchForeground() {
 }
 
 let gameGone = 0
+
+// A Discord call also brings the mixer page (Mic DC, deafen, Discord's volume), with or without a game; when the
+// call ends it goes back to the main page, unless you're still in a full-screen game.
+let inCall = false
+let manualUntilCallEnds = false
+function watchCall() {
+  const call = moments().call
+  if (call === inCall) return
+  inCall = call
+  if (call) {
+    log('llamada de Discord')
+    if (page === 'main' && !manualUntilCallEnds) goPage('game', { auto: true })
+  } else {
+    log('llamada terminada')
+    manualUntilCallEnds = false
+    if (autoPage === 'game' && page === 'game' && !live.foreground?.fullscreen) goPage('main')
+  }
+}
 
 function startGame(fg) {
   const name = gameName(fg.title, fg.path ?? fg.exe)
@@ -1241,6 +1265,7 @@ async function main() {
 
   setInterval(async () => {
     await refresh()
+    watchCall()
     syncPhone()
     syncMicAlert()
     requestRender()
