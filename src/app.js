@@ -53,7 +53,33 @@ const NOT_GAMES = /system sounds|discord|chrome|brave|edge|firefox|opera|spotify
 function session(match) {
   return live.controls?.audio?.sessions?.find((s) => match(s)) ?? null
 }
-const discordSession = () => session((s) => /discord/i.test(s.name))
+/**
+ * Discord's audio. Windows drops Discord from the mixer while it plays nothing (e.g. alone in the voice channel),
+ * so in a call we keep its last known fader (idle) and apply changes made meanwhile when it comes back.
+ */
+let lastDiscord = null
+let discordPending = false
+function discordSession() {
+  const s = session((x) => /discord/i.test(x.name))
+  if (s) {
+    lastDiscord = { ...s }
+    return s
+  }
+  if (!live.discord?.snapshot?.channelId) return null
+  lastDiscord ??= { id: 'application:discord', name: 'Discord', volume: null, muted: false }
+  lastDiscord.idle = true
+  return lastDiscord
+}
+/** Discord is back in the mixer: give it what was set on the deck while it was silent. */
+async function syncDiscord() {
+  if (!discordPending || !lastDiscord) return
+  const s = session((x) => /discord/i.test(x.name))
+  if (!s) return
+  discordPending = false
+  const want = lastDiscord
+  if (want.volume != null && want.volume !== s.volume) await phonebox.setSessionVolume(s.id, want.volume)
+  if (want.muted !== s.muted) await phonebox.setSessionMute(s.id, want.muted)
+}
 /** The game's audio: the app in front if it plays sound, otherwise the first app that isn't a browser/chat/etc. */
 function gameSession() {
   const fg = live.foreground
@@ -281,7 +307,8 @@ async function setLevel(id, volume) {
   lv.volume = Math.max(0, Math.min(100, volume))
   if (lv.muted && volume > 0) lv.muted = false
   showOverlay('mix') // shows it now; the next PhoneBox reading confirms
-  if (id === 'pc') await phonebox.setVolume(lv.volume)
+  if (lv.idle) discordPending = true // Discord is silent: applied when it plays again
+  else if (id === 'pc') await phonebox.setVolume(lv.volume)
   else await phonebox.setSessionVolume(lv.id, lv.volume)
 }
 
@@ -290,13 +317,14 @@ async function toggleMute(id) {
   if (!lv) return
   lv.muted = !lv.muted
   showOverlay('mix')
-  if (id === 'pc') await phonebox.volume('mute')
+  if (lv.idle) discordPending = true
+  else if (id === 'pc') await phonebox.volume('mute')
   else await phonebox.setSessionMute(lv.id, lv.muted)
 }
 
 const stepSelected = (delta) => async () => {
   const id = selectedChannel()
-  await setLevel(id, (CHANNELS[id].level()?.volume ?? 0) + delta)
+  await setLevel(id, (CHANNELS[id].level()?.volume ?? 100) + delta) // unknown (silent Discord): Windows' default, 100
 }
 
 const capture = () => combo(VK.LWIN, VK.ALT, VK.PRINT) // Xbox Game Bar: screenshot of the game
@@ -386,7 +414,7 @@ const keysOf = () => (typeof PAGES[page] === 'function' ? PAGES[page]() : PAGES[
 const THEMES = ['dark', 'neon', 'flat']
 let theme = 'dark'
 
-const pct = (s) => (s ? `${s.volume}%` : '—')
+const pct = (s) => (s?.volume != null ? `${s.volume}%` : '—')
 
 function look(index) {
   const k = keysOf()[index]
@@ -440,6 +468,7 @@ async function refresh() {
     live.media = media?.media ?? null
     live.mediaAt = Date.now()
     live.discord = discord
+    syncDiscord().catch(() => {})
     // artId changes when PhoneBox has the new cover, which can come a moment after the new title
     const artKey = live.media ? `${live.media.title}|${live.media.artist}|${live.media.artId}` : ''
     if (artKey !== live.artKey) {
