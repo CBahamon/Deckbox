@@ -47,7 +47,8 @@ const volumeKey = (vk, delta) => async () => {
 
 // Per-app volume (the app's own fader in the Windows mixer), e.g. Discord vs the game.
 const SESSION_STEP = 10
-const NOT_GAMES = /system sounds|discord|chrome|brave|edge|firefox|opera|spotify|youtube|explorer|steam/i
+// Steam's own client only when the name starts with it: games often carry it inside ("PathOfExileSteam").
+const NOT_GAMES = /system sounds|discord|chrome|brave|edge|firefox|opera|spotify|youtube|explorer|^steam/i
 
 function session(match) {
   return live.controls?.audio?.sessions?.find((s) => match(s)) ?? null
@@ -1211,6 +1212,19 @@ async function main() {
         if (!Number.isInteger(i) || i < 0 || i >= ytm.queue.length) throw new Error('no such song')
         log(`cola -> ${ytm.queue[i].t}`)
         ytm.commands.push({ cmd: 'queue', index: i })
+      },
+      // the phone's app buttons (Home page): open / bring to front / minimize, like the Ulanzi's app keys
+      app: (name) => {
+        const open = {
+          discord: discordApp,
+          ytmusic: youtubeMusic,
+          chrome: PAGES.main[2].press,
+          brave: PAGES.main[1].press,
+          steam: () => launch('steam://open/main'),
+        }[name]
+        if (!open) throw new Error(`no app ${name}`)
+        log(`app desde el celular -> ${name}`)
+        return open()
       },
       // ☰ on the phone's music panel: 1 = show the queue and playlists, 0 = hide them (a bigger player)
       panel: (v) => {
